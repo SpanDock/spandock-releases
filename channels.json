@@ -1,13 +1,13 @@
 {
   "schema": "spandock.channels/v1",
-  "updated": "2026-11-20T12:40:31.325098426Z",
+  "updated": "2026-12-11T16:55:16.642348767Z",
   "stable": {
     "version": "v0.62.0",
     "released": "2026-11-15T10:25:16Z"
   },
   "rc": {
-    "version": "v0.63.0-rc.3",
-    "released": "2026-11-20T12:40:15Z"
+    "version": "v0.64.0-rc.1",
+    "released": "2026-12-11T16:55:04Z"
   },
   "lines": [
     {
