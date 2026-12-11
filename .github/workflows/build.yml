@@ -235,6 +235,30 @@ jobs:
           go version
           gcc --version | head -1
 
+      # Processors without AVX2 (docs/INSTALL.md "Older processors"): DuckDB's
+      # prebuilt Linux x86 libraries need x86-64-v3, so the compat download
+      # links DuckDB built from the same source for any 64-bit x86. Built once
+      # per DuckDB version and this script (cached; a build takes about an
+      # hour). Prints only the outcome and the time.
+      - name: DuckDB for older processors, cache key (Linux amd64)
+        id: duckdb-compat
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        run: echo "key=$(./scripts/duckdb-compat.sh key)" >> "$GITHUB_OUTPUT"
+
+      - name: DuckDB for older processors, restore (Linux amd64)
+        id: duckdb-compat-cache
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/duckdb-compat
+          key: duckdb-compat-${{ steps.duckdb-compat.outputs.key }}
+
+      - name: DuckDB for older processors, build (Linux amd64)
+        if: matrix.os == 'linux' && matrix.arch == 'amd64' && steps.duckdb-compat-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build >/dev/null
+          ./scripts/duckdb-compat.sh build "$RUNNER_TEMP/duckdb-compat"
+
       # SPANDOCK_LICENSE_KEYS are the public keys that sign licenses
       # ("kid:base64"); without them a release accepts no license key.
       # Developer ID signing and notarization (packaging/macos), only when
@@ -282,7 +306,22 @@ jobs:
         if: matrix.os == 'linux'
         env:
           SPANDOCK_LICENSE_KEYS: ${{ secrets.SPANDOCK_LICENSE_KEYS }}
+          SPANDOCK_DUCKDB_COMPAT_LIBS: ${{ matrix.arch == 'amd64' && format('{0}/duckdb-compat', runner.temp) || '' }}
         run: ./scripts/package-unix.sh
+
+      # The compat download must start on a processor without AVX2 (emulated:
+      # Nehalem, 2008), where the normal one dies with "Illegal instruction".
+      - name: Smoke test the compat download on an older processor (Linux amd64)
+        if: matrix.os == 'linux' && matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user >/dev/null
+          mkdir -p "$RUNNER_TEMP/compat" && cd "$RUNNER_TEMP/compat"
+          tar -xzf "$GITHUB_WORKSPACE/dist/release/spandock-linux-amd64-compat.tar.gz"
+          qemu-x86_64 -cpu Nehalem ./spandock -version
+          tar -xzf "$GITHUB_WORKSPACE/dist/release/spandock-linux-amd64.tar.gz" -C "$RUNNER_TEMP" spandock
+          if qemu-x86_64 -cpu Nehalem "$RUNNER_TEMP/spandock" -version >/dev/null 2>&1; then
+            echo "The normal download now starts without AVX2: the compat download may no longer be needed"
+          fi
 
       # The sales demo servers' seeder and satellite template
       # (docs/plans/SALES_DEMO.md): Linux only, beside spandock.
